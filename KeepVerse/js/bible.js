@@ -1,4 +1,4 @@
-/* v1.5.3 - 譯本目錄載入、按需讀取與快取檢查（不綁定快取版號）、多中文譯本詩篇標題濾除及標準出處解析 */
+/* v1.5.6 - 譯本目錄載入、按需讀取與快取檢查、多中文譯本詩篇標題濾除及標準出處解析（移除多餘 export） */
 
 const ESV_PSALM_HEADING_RE = /^(?:[^a-z]*?(?:[.?!]["”]|[.:])\s*)+/;
 const ZH_PSALM_VOL_RE = /^第[一二三四五]卷（[^）]*）/;
@@ -263,7 +263,7 @@ export async function loadTranslation(id) {
  * @param {'zh' | 'en'} [lang]
  * @returns {string}
  */
-export function cleanVerseText(raw, lang = 'zh') {
+function cleanVerseText(raw, lang = 'zh') {
   const str = String(raw || '');
   if (lang === 'en') {
     return str

@@ -1,4 +1,4 @@
-/* v1.2.8 - 中英文經文隨機挖空、首字母提示與加權編輯距離區塊差異批改 */
+/* v1.5.6 - 中英文經文隨機挖空、首字母提示與加權編輯距離區塊差異批改（移除多餘 export） */
 
 const PUNCT_SPACE_RE = /[\p{P}\p{S}\s]+/gu;
 const SINGLE_PUNCT_SPACE_RE = /^[\p{P}\p{S}\s]$/u;
@@ -13,7 +13,7 @@ const TARGET_BLANK_RATIO = 0.6;
  * @param {string} text
  * @returns {string}
  */
-export function stripForCheck(text) {
+function stripForCheck(text) {
   return String(text || '').replace(PUNCT_SPACE_RE, '');
 }
 

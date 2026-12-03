@@ -1,4 +1,4 @@
-/* v1.5.0 - 內建與自建卡組載入（出處不綁定譯本）、自訂排序、分區標題 (sections) 與 JSON 匯入匯出 */
+/* v1.5.6 - 內建與自建卡組載入、自訂排序、分區標題、口語化錯誤訊息與卡組匯入匯出 */
 
 import { canonicalizeRef, formatRef, parseRef } from './bible.js';
 import { loadCustomDecks, loadDeckOrder } from './storage.js';
@@ -151,22 +151,22 @@ export function validateDeckJson(rawInput) {
     try {
       obj = JSON.parse(rawInput);
     } catch {
-      return { ok: false, error: 'JSON 格式錯誤，請確認括號與引號是否完整。' };
+      return { ok: false, error: '匯入內容格式錯誤，請確認是否貼上完整的卡組資料。' };
     }
   }
 
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    return { ok: false, error: '卡組格式須為包含 name 與 cards（或 sections）的 JSON 物件。' };
+    return { ok: false, error: '卡組資料格式不正確，須包含卡組名稱與經文清單。' };
   }
 
   const name = typeof obj.name === 'string' ? obj.name.trim() : '';
   if (!name) {
-    return { ok: false, error: '請提供非空白的卡組名稱 (name)。' };
+    return { ok: false, error: '請提供非空白的卡組名稱。' };
   }
 
   if (Array.isArray(obj.sections)) {
     if (obj.sections.length === 0) {
-      return { ok: false, error: 'sections 須為至少包含一個分區的陣列。' };
+      return { ok: false, error: '分區清單至少須包含一個分區。' };
     }
 
     const validSections = [];
@@ -175,14 +175,14 @@ export function validateDeckJson(rawInput) {
 
     for (const sec of obj.sections) {
       if (!sec || typeof sec !== 'object' || Array.isArray(sec)) {
-        return { ok: false, error: 'sections 內每一項皆須為包含 title 與 cards 的物件。' };
+        return { ok: false, error: '每個分區資料格式不正確，須包含分區標題與經文清單。' };
       }
       const title = typeof sec.title === 'string' ? sec.title.trim() : '';
       if (!title) {
-        return { ok: false, error: '每個分區皆須提供非空白的 title。' };
+        return { ok: false, error: '每個分區皆須提供非空白的分區標題。' };
       }
       if (!Array.isArray(sec.cards) || sec.cards.length === 0) {
-        return { ok: false, error: '每個分區的 cards 須為至少包含一張經文的陣列。' };
+        return { ok: false, error: '每個分區皆須至少包含一張經文。' };
       }
       const { validCards, invalidRefs } = normalizeCardList(sec.cards);
       if (invalidRefs.length > 0) {
@@ -204,7 +204,7 @@ export function validateDeckJson(rawInput) {
   }
 
   if (!Array.isArray(obj.cards) || obj.cards.length === 0) {
-    return { ok: false, error: '請提供非空的 cards 或 sections 陣列。' };
+    return { ok: false, error: '請提供至少包含一張經文的卡組資料。' };
   }
 
   const { validCards, invalidRefs } = normalizeCardList(obj.cards);

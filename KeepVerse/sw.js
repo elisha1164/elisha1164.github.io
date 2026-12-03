@@ -1,7 +1,8 @@
-/* v1.5.5 - KeepVerse 離線 PWA Service Worker（更新快取版號至 keepverse-v29） */
+/* v1.5.6 - KeepVerse 離線 PWA Service Worker（原子 App Shell 快取、networkFirst 逾時保護、手動更新激活與快取 keepverse-v31） */
 
-const CACHE_NAME = 'keepverse-v29';
+const CACHE_NAME = 'keepverse-v31';
 const BIBLE_CACHE_NAME = 'keepverse-bibles-v2';
+const NETWORK_FIRST_TIMEOUT_MS = 1200;
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -52,9 +53,14 @@ self.addEventListener('install', (event) => {
       } catch {
         // Ignore if default translation prefetch fails
       }
-      await self.skipWaiting();
     })()
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -71,6 +77,23 @@ self.addEventListener('activate', (event) => {
 
 async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), NETWORK_FIRST_TIMEOUT_MS);
+    try {
+      const fresh = await fetch(request, { signal: controller.signal });
+      if (fresh && fresh.ok) {
+        cache.put(request, fresh.clone());
+        return fresh;
+      }
+      return cached;
+    } catch {
+      return cached;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   try {
     const fresh = await fetch(request);
     if (fresh && fresh.ok) {
@@ -78,8 +101,6 @@ async function networkFirst(request) {
     }
     return fresh;
   } catch {
-    const cached = await cache.match(request);
-    if (cached) return cached;
     throw new Error('Network and cache miss');
   }
 }
@@ -103,26 +124,25 @@ function bibleCacheFirst(request) {
   return cacheFirstIn(BIBLE_CACHE_NAME, request);
 }
 
-async function staleWhileRevalidate(request) {
+async function appShellCacheFirst(request) {
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
-  const fetchPromise = fetch(request)
-    .then((fresh) => {
-      if (fresh && fresh.ok) {
-        cache.put(request, fresh.clone());
-      }
-      return fresh;
-    })
-    .catch(() => null);
-
+  const cached =
+    (await cache.match(request)) ||
+    (request.mode === 'navigate' ? await cache.match('./index.html') : null);
   if (cached) return cached;
-  const networkRes = await fetchPromise;
-  if (networkRes) return networkRes;
-  if (request.mode === 'navigate') {
-    const shell = await cache.match('./index.html');
-    if (shell) return shell;
+  try {
+    const fresh = await fetch(request);
+    if (fresh && fresh.ok && request.mode !== 'navigate') {
+      cache.put(request, fresh.clone());
+    }
+    return fresh;
+  } catch {
+    if (request.mode === 'navigate') {
+      const shell = await cache.match('./index.html');
+      if (shell) return shell;
+    }
+    return Response.error();
   }
-  return Response.error();
 }
 
 self.addEventListener('fetch', (event) => {
@@ -150,5 +170,5 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(staleWhileRevalidate(request));
+  event.respondWith(appShellCacheFirst(request));
 });

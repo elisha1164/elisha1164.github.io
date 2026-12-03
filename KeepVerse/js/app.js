@@ -1,4 +1,4 @@
-/* v1.5.4 - KeepVerse 主應用控制器：更新背熟祝賀文案與左下背熟標籤回饋強調 */
+/* v1.5.6 - KeepVerse 主應用控制器（SW 更新通知、社群內建瀏覽器引導、汰除棄用 API 與關閉抽屜效能最佳化） */
 
 import {
   canonicalizeRef,
@@ -189,12 +189,19 @@ const el = {
   closeTranslationBtn: document.getElementById('closeTranslationBtn'),
   translationList: document.getElementById('translationList'),
   translationError: document.getElementById('translationError'),
+  inAppBanner: document.getElementById('inAppBanner'),
+  closeInAppBannerBtn: document.getElementById('closeInAppBannerBtn'),
+  updateBanner: document.getElementById('updateBanner'),
+  updateReloadBtn: document.getElementById('updateReloadBtn'),
+  updateDismissBtn: document.getElementById('updateDismissBtn'),
   toast: document.getElementById('toast'),
 };
 
 let toastTimer = null;
 let exportingDeckName = 'deck';
 let deferredInstallPrompt = window.__kvDeferredPrompt || null;
+let waitingSwWorker = null;
+let swReloading = false;
 
 function showToast(msg) {
   el.toast.textContent = msg;
@@ -638,8 +645,10 @@ function renderAll() {
   el.drawerDeckName.textContent = deck ? deck.name : 'KeepVerse';
   renderToolbarIndicators();
   renderCard();
-  renderCardList();
-  renderDeckList();
+  if (!el.drawer.hidden) {
+    renderCardList();
+    renderDeckList();
+  }
 }
 
 function setLevel(newLevel) {
@@ -757,7 +766,9 @@ function runCheck() {
       el.cardMastery.textContent = formatRelativeMastery(iso);
       flashCardMastery();
       msg.textContent = '恭喜你，這句背熟了！';
-      renderCardList();
+      if (!el.drawer.hidden) {
+        renderCardList();
+      }
     } else {
       msg.textContent = '恭喜！經文背誦完全正確。';
     }
@@ -1121,10 +1132,69 @@ function isStandaloneMode() {
 
 function isIosDevice() {
   const ua = navigator.userAgent || '';
-  return (
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  );
+  const uaPlatform = navigator.userAgentData?.platform || '';
+  const isMacTouch =
+    (uaPlatform === 'macOS' || /\bMacintosh\b/i.test(ua)) &&
+    navigator.maxTouchPoints > 1;
+  return /iPad|iPhone|iPod/i.test(ua) || isMacTouch;
+}
+
+function isSocialInAppBrowser() {
+  return /\b(FBAN|FBAV|FB_IAB|Instagram|Barcelona|Threads)\b/i.test(navigator.userAgent || '');
+}
+
+function updateInAppBannerVisibility() {
+  if (!el.inAppBanner) return;
+  let dismissed = false;
+  try {
+    dismissed = sessionStorage.getItem('kv_inapp_banner_dismissed') === '1';
+  } catch {
+    dismissed = false;
+  }
+  el.inAppBanner.hidden = !isSocialInAppBrowser() || isStandaloneMode() || dismissed;
+}
+
+function showUpdateBanner(worker) {
+  waitingSwWorker = worker;
+  if (!el.updateBanner || !el.updateReloadBtn) {
+    if (worker) {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    }
+    return;
+  }
+  el.updateReloadBtn.disabled = false;
+  el.updateBanner.hidden = false;
+}
+
+function initServiceWorkerUpdates() {
+  if (!('serviceWorker' in navigator)) return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || swReloading) return;
+    swReloading = true;
+    window.location.reload();
+  });
+
+  const regPromise = window.__kvSwRegPromise
+    ? window.__kvSwRegPromise
+    : navigator.serviceWorker.getRegistration('./').catch(() => null);
+
+  regPromise.then((reg) => {
+    if (!reg) return;
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      showUpdateBanner(reg.waiting);
+    }
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing;
+      if (!installing) return;
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+          showUpdateBanner(installing);
+        }
+      });
+    });
+  });
 }
 
 function updateInstallBtnVisibility() {
@@ -1343,12 +1413,32 @@ function bindEvents() {
     state.isComposing = false;
   });
   el.recallInput.addEventListener('keydown', (e) => {
+    if (state.isComposing || e.isComposing || e.key === 'Process') return;
     if (e.key !== 'Enter' || e.shiftKey) return;
-    if (state.isComposing || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     runCheck();
   });
   el.submitBtn.addEventListener('click', runCheck);
+
+  el.closeInAppBannerBtn?.addEventListener('click', () => {
+    if (el.inAppBanner) el.inAppBanner.hidden = true;
+    try {
+      sessionStorage.setItem('kv_inapp_banner_dismissed', '1');
+    } catch {
+      // Ignore storage restrictions safely
+    }
+  });
+
+  el.updateReloadBtn?.addEventListener('click', () => {
+    el.updateReloadBtn.disabled = true;
+    if (el.updateBanner) el.updateBanner.hidden = true;
+    if (waitingSwWorker) {
+      waitingSwWorker.postMessage({ type: 'SKIP_WAITING' });
+    }
+  });
+  el.updateDismissBtn?.addEventListener('click', () => {
+    if (el.updateBanner) el.updateBanner.hidden = true;
+  });
 
   el.installBtn.addEventListener('click', handleInstallClick);
   el.closeIosInstallBtn.addEventListener('click', closeIosInstallModal);
@@ -1468,12 +1558,15 @@ function bindEvents() {
 
   el.copyJsonBtn.addEventListener('click', async () => {
     try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API unavailable');
+      }
       await navigator.clipboard.writeText(el.exportTextarea.value);
       showToast('已複製到剪貼簿');
     } catch {
+      el.exportTextarea.focus();
       el.exportTextarea.select();
-      document.execCommand('copy');
-      showToast('已複製到剪貼簿');
+      showToast('無法自動複製，已全選內容請手動複製');
     }
   });
 
@@ -1505,6 +1598,8 @@ async function init() {
   state.filterDraft.days = prefs.filterDays;
   applyTheme(prefs.theme);
   updateInstallBtnVisibility();
+  updateInAppBannerVisibility();
+  initServiceWorkerUpdates();
   bindEvents();
 
   try {

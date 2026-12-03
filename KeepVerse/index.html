@@ -1,4 +1,4 @@
-<!-- v1.5.0 - KeepVerse 主頁面、譯本選擇彈窗與卡片底列難度切換 -->
+<!-- v1.5.6 - KeepVerse 主頁面（SW 更新提示條、社群內建瀏覽器外開引導、口語化匯入匯出文案與圖示統一） -->
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -105,6 +105,17 @@
         </button>
       </div>
     </header>
+
+    <!-- 社群內建瀏覽器提示條 -->
+    <div id="inAppBanner" class="in-app-banner" role="note" hidden>
+      <span class="in-app-banner-text">目前在社群 App 內開啟，請點右上角選單選擇「在外部瀏覽器開啟」以安裝離線使用。</span>
+      <button type="button" id="closeInAppBannerBtn" class="icon-btn in-app-close-btn" aria-label="關閉提示" title="關閉">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
 
     <!-- 主經文卡片區 -->
     <main class="stage">
@@ -250,9 +261,9 @@
           </button>
           <button type="button" id="openImportBtn" class="pill-btn">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+              <polyline points="10 17 15 12 10 7" />
+              <line x1="15" y1="12" x2="3" y2="12" />
             </svg>
             <span>匯入卡組</span>
           </button>
@@ -299,7 +310,7 @@
       </div>
     </div>
 
-    <!-- 匯出／匯入 JSON 子視圖 -->
+    <!-- 匯出／匯入卡組子視圖 -->
     <div id="ioView" class="drawer-view" hidden>
       <div class="subview-header">
         <button type="button" id="ioBackBtn" class="icon-btn" aria-label="返回" title="返回">
@@ -312,14 +323,14 @@
 
       <div id="exportPane" class="subview-body" hidden>
         <p class="io-hint">匯出內容保留原順序與分區，不受暫時洗牌影響。</p>
-        <textarea id="exportTextarea" class="json-textarea" readonly aria-label="匯出 JSON 內容"></textarea>
+        <textarea id="exportTextarea" class="json-textarea" readonly aria-label="匯出卡組內容"></textarea>
         <div class="io-actions">
           <button type="button" id="copyJsonBtn" class="pill-btn">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="9" width="13" height="13" rx="2" />
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
             </svg>
-            <span>複製 JSON</span>
+            <span>複製內容</span>
           </button>
           <button type="button" id="downloadJsonBtn" class="pill-btn primary-pill">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -327,7 +338,7 @@
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span>下載 .json</span>
+            <span>下載卡組檔</span>
           </button>
         </div>
       </div>
@@ -335,15 +346,13 @@
       <div id="importPane" class="subview-body" hidden>
         <label class="pill-btn full-btn file-label" for="importFileInput">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="17 8 12 3 7 8" />
-            <line x1="12" y1="3" x2="12" y2="15" />
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
           </svg>
-          <span>選擇 .json 檔案匯入</span>
+          <span>選擇卡組檔匯入</span>
         </label>
         <input id="importFileInput" type="file" accept=".json,application/json" hidden>
 
-        <label class="field-label" for="importTextarea">或直接貼上卡組 JSON（支援 cards 或 sections）</label>
+        <label class="field-label" for="importTextarea">或直接貼上匯出的卡組內容</label>
         <textarea
           id="importTextarea"
           class="json-textarea"
@@ -367,7 +376,7 @@
         </svg>
       </button>
     </div>
-    <p class="modal-note">若目前使用 LINE 等 App 內建瀏覽器，請先改以 Safari 開啟。</p>
+    <p class="modal-note">若目前使用 LINE、Facebook、Instagram 等 App 內建瀏覽器，請先改以 Safari 開啟。</p>
     <ol class="install-steps">
       <li>
         點擊 Safari 工具列的 <strong>分享</strong> 圖示
@@ -456,6 +465,19 @@
     <p id="translationError" class="form-error" hidden></p>
   </section>
 
+  <div id="updateBanner" class="update-banner" role="status" aria-live="polite" hidden>
+    <span class="update-banner-text">有新版本可用</span>
+    <div class="update-banner-actions">
+      <button type="button" id="updateReloadBtn" class="pill-btn primary-pill update-reload-btn">立即更新</button>
+      <button type="button" id="updateDismissBtn" class="icon-btn update-dismiss-btn" aria-label="稍後更新" title="稍後更新">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="./js/app.js"></script>
@@ -465,9 +487,17 @@
       e.preventDefault();
       window.__kvDeferredPrompt = e;
     });
+    window.__kvSwRegPromise = null;
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      window.__kvSwRegPromise = new Promise((resolve) => {
+        const register = () => {
+          navigator.serviceWorker.register('./sw.js').then(resolve).catch(() => resolve(null));
+        };
+        if (document.readyState === 'complete') {
+          register();
+        } else {
+          window.addEventListener('load', register, { once: true });
+        }
       });
     }
   </script>

@@ -1,4 +1,4 @@
-/* v1.5.5 - KeepVerse 極簡紙感樣式、頁頂譯本切換鈕、卡片底列難度切換與純文字背熟刷新強調 */
+/* v1.5.6 - KeepVerse 極簡紙感樣式（清理冗餘規則、新增 SW 更新條與社群內建瀏覽器提示條樣式） */
 
 :root {
   --bg: #FAF8F3;
@@ -177,12 +177,6 @@ svg {
   transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 
-.top-bar .icon-btn {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-}
-
 .icon-btn:hover {
   background: var(--surface-alt);
   color: var(--ink);
@@ -192,7 +186,6 @@ svg {
   transform: scale(0.96);
 }
 
-.level-btn.is-active,
 .top-actions .icon-btn.is-active {
   background: var(--surface);
   color: var(--accent);
@@ -1406,6 +1399,84 @@ svg {
   text-align: center;
   font-size: 0.88rem;
   color: var(--muted);
+}
+
+/* 社群內建瀏覽器提示條 */
+.in-app-banner {
+  flex: 0 0 auto;
+  margin: 0 16px 6px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.in-app-close-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.in-app-close-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Service Worker 更新就緒提示條 */
+.update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(calc(100vw - 32px), 380px);
+  padding: 8px 10px 8px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.update-banner-text {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.update-banner-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.update-reload-btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 0.8rem;
+}
+
+.update-dismiss-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.update-dismiss-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* 輕量提示 Toast */
