@@ -4,7 +4,7 @@
     "shortLabel": "RCUV",
     "name": "和合本修訂版",
     "lang": "zh",
-    "path": "../rcuv.json"
+    "path": "../cuv2010.json"
   },
   {
     "id": "csbt",
@@ -18,6 +18,6 @@
     "shortLabel": "ESV",
     "name": "English Standard Version",
     "lang": "en",
-    "path": "../esv2016.json"
+    "path": "../esv2025.json"
   }
 ]

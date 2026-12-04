@@ -1,7 +1,7 @@
-/* v1.5.6 - KeepVerse 離線 PWA Service Worker（原子 App Shell 快取、networkFirst 逾時保護、手動更新激活與快取 keepverse-v31） */
+/* v1.5.7 - KeepVerse 離線 PWA Service Worker（因應譯本檔名改為 cuv2010.json／esv2025.json，升版快取 keepverse-v32 與 keepverse-bibles-v3 以清除舊譯本快取） */
 
-const CACHE_NAME = 'keepverse-v31';
-const BIBLE_CACHE_NAME = 'keepverse-bibles-v2';
+const CACHE_NAME = 'keepverse-v32';
+const BIBLE_CACHE_NAME = 'keepverse-bibles-v3';
 const NETWORK_FIRST_TIMEOUT_MS = 1200;
 const CORE_ASSETS = [
   './',

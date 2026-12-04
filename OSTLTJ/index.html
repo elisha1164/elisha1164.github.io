@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v1.58 更新聖經資料路徑為 cuv2010.json 與 esv2025.json，並將經文載入錯誤提示改為不含檔名之訊息 -->
 <!-- v1.57 簡化分享流程，直接匯出單日筆記，將匯出全部移至選單，並優化經文字數擷取 -->
 <!-- v1.56 新增「喘口氣」進度落後救援機制，提供一鍵平移進度至今日的功能 -->
 <!-- v1.55 簡化新手設定精靈，將匯入備份按鈕降級為文字連結，降低初次使用者認知負擔 -->
@@ -1909,7 +1910,7 @@
                 // 🔥 移除 bible_reading_plan.csv 讀取，徹底瘦身 🔥
                 const [metaStr, transStr, rcuvJsonData, videoStr, esvJsonData] = await Promise.all([
                     fetchCsv('./bible_metadata.csv'),
-                    fetchCsv('./bible_reading_plan_translated.csv'), fetchJson('../rcuv.json'), fetchCsv('./bible_reading_plan_videos.csv'), fetchJson('../esv2016.json')
+                    fetchCsv('./bible_reading_plan_translated.csv'), fetchJson('../cuv2010.json'), fetchCsv('./bible_reading_plan_videos.csv'), fetchJson('../esv2025.json')
                 ]);
                 if (!metaStr || !transStr) throw new Error("主要檔案讀取失敗 (可能缺少 bible_reading_plan_translated.csv)");
 
@@ -2139,7 +2140,7 @@
                         htmlChunks.push(`<div class="mb-3 flex items-start leading-relaxed"><strong class="text-stone-400 font-bold mr-3 text-base w-6 text-right shrink-0 select-none pt-[2px]">${row.v}</strong><div class="flex flex-col"><span class="text-stone-800 text-lg">${formattedText}</span>${esvDisplay}</div></div>`);
                     });
                 } else htmlChunks.push('<p class="text-stone-400">找不到符合今日進度的經文。</p>');
-            } else htmlChunks.push('<p class="text-red-400">無法載入 rcuv.json 檔案，請確認檔案存在</p>');
+            } else htmlChunks.push('<p class="text-red-400">無法載入聖經經文資料，請檢查網路連線或稍後重試</p>');
             
             dom.scriptureText.innerHTML = htmlChunks.join('');
             dom.prevDayBtn.disabled = (day === 1);
@@ -2555,6 +2556,6 @@
 
         window.addEventListener('DOMContentLoaded', init);
     </script>
-    <div class="fixed bottom-2 right-2 text-[10px] text-stone-400/60 pointer-events-none select-none z-50">v1.57</div>
+    <div class="fixed bottom-2 right-2 text-[10px] text-stone-400/60 pointer-events-none select-none z-50">v1.58</div>
 </body>
 </html>

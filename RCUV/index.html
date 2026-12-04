@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!-- 
-  版本號：v1.52
+  版本號：v1.53
   修改主旨：
-  1. 卡片操作體驗優化：當用戶操作卡片上的經文選擇器（切換書卷、更換章節、或點擊上下章）時，系統會自動平滑捲動將該卡片置頂（考量並預留了動態 Sticky Header 的空間），避免用戶面對長文卡片還需手動向上滑動的困擾。
+  1. 更新經文資料讀取路徑由 ../rcuv.json、../esv2016.json 改為 ../cuv2010.json、../esv2025.json。
 -->
 <html lang="zh-TW">
 <head>
@@ -278,7 +278,7 @@
     </div>
 
     <!-- 右下角版本號標示 -->
-    <div class="fixed bottom-2 right-2 text-[10px] text-stone-400/60 pointer-events-none select-none z-50">v1.52</div>
+    <div class="fixed bottom-2 right-2 text-[10px] text-stone-400/60 pointer-events-none select-none z-50">v1.53</div>
 
     <script>
         // ==========================================
@@ -441,14 +441,14 @@
                 const localEsvTime = await localforage.getItem('RCUV_esv_timestamp');
 
                 const [headRcuv, headEsv] = await Promise.all([
-                    fetch('../rcuv.json?t=' + Date.now(), { method: 'HEAD' }),
-                    fetch('../esv2016.json?t=' + Date.now(), { method: 'HEAD' })
+                    fetch('../cuv2010.json?t=' + Date.now(), { method: 'HEAD' }),
+                    fetch('../esv2025.json?t=' + Date.now(), { method: 'HEAD' })
                 ]);
 
                 if (headRcuv.ok) {
                     const serverRcuvTime = headRcuv.headers.get('Last-Modified');
                     if (serverRcuvTime && serverRcuvTime !== localRcuvTime) {
-                        const res = await fetch('../rcuv.json?t=' + Date.now());
+                        const res = await fetch('../cuv2010.json?t=' + Date.now());
                         if (res.ok) {
                             const newData = await res.json();
                             await localforage.setItem('RCUV_data', newData);
@@ -460,7 +460,7 @@
                 if (headEsv.ok) {
                     const serverEsvTime = headEsv.headers.get('Last-Modified');
                     if (serverEsvTime && serverEsvTime !== localEsvTime) {
-                        const res = await fetch('../esv2016.json?t=' + Date.now());
+                        const res = await fetch('../esv2025.json?t=' + Date.now());
                         if (res.ok) {
                             const newEsv = await res.json();
                             await localforage.setItem('RCUV_esv_data', newEsv);
@@ -491,8 +491,8 @@
                 if (!data || !esv) {
                     els.statusBar.innerHTML = "⏳ 正在首次下載聖經資料 (約 6MB)，請稍候...";
                     const [resRcuv, resEsv] = await Promise.all([
-                        fetch('../rcuv.json?t=' + Date.now()),
-                        fetch('../esv2016.json?t=' + Date.now())
+                        fetch('../cuv2010.json?t=' + Date.now()),
+                        fetch('../esv2025.json?t=' + Date.now())
                     ]);
                     
                     if (!resRcuv.ok) throw new Error(`RCUV HTTP 錯誤: ${resRcuv.status}`);

@@ -1,8 +1,9 @@
+<!-- v1.10 - 同步經文資料檔名由 rcuv.json 更新為 cuv2010.json -->
 # **系統功能規格書 (Functional Specification Document)**
 
 **專案名稱：** 聖經大故事家庭靈修小工具
 
-**文件版本：** v1.9
+**文件版本：** v1.10
 
 **文件狀態：** 確認中 (Pending Approval)
 
@@ -25,7 +26,7 @@
 * **圖示與字體：** 採用 Lucide Icons (CDN) 作為全域向量圖示庫，確保高解析度螢幕下的清晰度；字體以 PingFang TC 與 Microsoft JhengHei 作為主要無襯線字體，經文區塊則強制採用 Serif (襯線體) 以提升長文閱讀體驗。  
 * **資料儲存機制：** 採用 HTML5 LocalStorage。進度、使用者偏好、語音設定皆完全儲存於客戶端，徹底免去資料庫維護成本，同時保障使用者的隱私。  
 * **音訊引擎：** 原生 Web Speech API (TTS)。**完全繼承**舊專案的「Android 安全模式」演算法（包含 Chunk 切割、錯誤攔截、狀態防抖），無需支付任何第三方雲端語音 (如 AWS Polly / Google TTS) 費用。  
-* **資料來源 (純 JSON)：** devotional.json (靈修主體結構) 與 rcuv.json (和合本修訂版經文結構)。**\[架構瘦身\]** 由於全面捨棄舊專案的 CSV 格式改用 JSON，系統必須**全面移除 PapaParse 函式庫**的依賴，進一步提升載入效能。  
+* **資料來源 (純 JSON)：** devotional.json (靈修主體結構) 與 cuv2010.json (和合本修訂版經文結構)。**\[架構瘦身\]** 由於全面捨棄舊專案的 CSV 格式改用 JSON，系統必須**全面移除 PapaParse 函式庫**的依賴，進一步提升載入效能。  
 * **明確廢棄模組 (Deprecated Modules)：** 為避免開發者參考舊程式碼時產生混淆，新專案已**永久移除**「YouTube 輔助影片區塊 (含老張批註)」以及「前往原文連結按鈕」。所有 DOM 結構與相關 JS 邏輯均不需實作。
 
 ## **3\. 資料處理與結構定義**
@@ -49,7 +50,7 @@
   * qa\_data: 完整繼承自父節點 part\_content 的問答資料 (包含 unit\_title, question 與 answer)。  
   * day\_data: 當日專屬內容，涵蓋 bible\_reading (經文出處陣列)、devotion\_title (標題)、devotion\_content (靈修短文)、reflection\_content (討論問題)。
 
-### **3.3 經文資料 (rcuv.json) 預處理與對接**
+### **3.3 經文資料 (cuv2010.json) 預處理與對接**
 
 * **O(1) 多層次檢索：** 完全保留舊專案的樹狀快取結構 rcuvIndex\[書卷名\]\[章節號\]\[節數\]。  
 * **隱形字元過濾 (Sanitization)：** 在讀取與比對字串前，必須使用工具函式將 \\uFEFF (BOM)、\\u200B-\\u200D (Zero-width spaces) 等隱形字元剔除，防止 JSON 索引匹配失敗。  
@@ -81,7 +82,7 @@
 * **介面渲染限制 (UI Rendering Rules)：**  
   為了降低使用者的認知負擔，聚焦於過去九週的總結：  
   1. **隱藏 Q\&A 區塊：** 完全從 DOM 樹中隱藏或卸載「當週經文問答」的卡片。  
-  2. **隱藏經文區塊：** 隱藏「今日經文 (Scripture)」區塊，不進行 rcuv.json 的查詢操作。  
+  2. **隱藏經文區塊：** 隱藏「今日經文 (Scripture)」區塊，不進行 cuv2010.json 的查詢操作。  
   3. **保留核心：** 僅顯示當日的「靈修短文 (Devotion)」與「討論問題 (Reflection)」。  
   4. **語音佇列動態調整：** 在「一鍵全部朗讀」被點擊時，排程器必須動態檢查 is\_review\_week，跳過問答與經文的語音生成，直接朗讀短文與討論問題。
 
@@ -170,10 +171,10 @@
    * 清爽的對話框排版，區分 Q (問題) 與 A (解答)，使用較大的字體以便家長與孩子互動問答。  
 4. **今日經文卡片 (Scripture Card)，復習週自動隱藏：**  
    * 採用 Serif 襯線體 (font-serif)，並設定較大行距 (leading-loose) 以利長文閱讀。  
-   * **複雜參照解析 (Complex Reference Parsing)：** 有別於舊專案單一書卷的限制，新專案 devotional.json 中的 bible\_reading 是一個陣列（例如 \[{"book": "創世記", "chapters": "1:1-5"}, {"book": "約翰福音", "chapters": "1:1"}\]）。系統需遍歷該陣列，逐一解析每項物件的書卷與章節字串（支援逗號分隔、冒號指定節數、連字號範圍），再向 rcuv.json 提取精確節數。  
+   * **複雜參照解析 (Complex Reference Parsing)：** 有別於舊專案單一書卷的限制，新專案 devotional.json 中的 bible\_reading 是一個陣列（例如 \[{"book": "創世記", "chapters": "1:1-5"}, {"book": "約翰福音", "chapters": "1:1"}\]）。系統需遍歷該陣列，逐一解析每項物件的書卷與章節字串（支援逗號分隔、冒號指定節數、連字號範圍），再向 cuv2010.json 提取精確節數。  
    * **標題分組渲染 (Heading Grouping)：** 為避免版面混亂，連續同書卷、同章節的經文必須合併在同一個 \<h5 class="text-2xl font-bold text-stone-800 mb-4 border-b"\>書卷名 第 X 章\</h5\> 標題之下。當偵測到書卷或章節跳躍時，才產生新的標題。  
    * **節數排版 (Verse Typography)：** 每一節經文需使用 Flexbox 排版。節數本身 (\<strong class="text-stone-400 font-bold mr-3 text-base w-6 text-right shrink-0 select-none pt-\[2px\]"\>) 靠左固定寬度對齊，經文主體 (\<span class="text-stone-800 text-lg"\>) 接續其後，確保多行經文換行時左側邊界能完美切齊，不與節數重疊。  
-   * **註釋氣泡轉換 (Footnote Interactivity)：** 繼承舊專案的註解處理邏輯，必須以正則表達式攔截 rcuv.json 內的 ?註：(.\*?)\\? 格式字串，將其替換為可點擊的互動圖示（📝）。點擊後會觸發 showFootnoteModal 顯示完整註釋內容。  
+   * **註釋氣泡轉換 (Footnote Interactivity)：** 繼承舊專案的註解處理邏輯，必須以正則表達式攔截 cuv2010.json 內的 ?註：(.\*?)\\? 格式字串，將其替換為可點擊的互動圖示（📝）。點擊後會觸發 showFootnoteModal 顯示完整註釋內容。  
    * **空陣列動態隱藏 (Empty Array Dynamic Hiding)：** 若 bible\_reading 為空陣列 \[\]（如 Day 2），系統不得顯示「找不到經文」等字眼，而是必須將整個「今日經文」卡片的 DOM 節點隱藏 (hidden class)，確保 TTS 不會試圖朗讀空白卡片，維持版面俐落。  
 5. **靈修短文卡片 (Devotion Card)：**  
    * **Markdown 換行解析防護 (Line-Break Processing)：** 在進行任何 Markdown 格式（粗體、斜體、引用）的轉換前，**必須優先處理換行符號**。將 JSON 字串中的 \\n\\n 或 \\n 轉換為 HTML 的 \<p\> 或 \<br\> 標籤，絕對禁止在渲染時發生文字黏成一坨的排版災難。  

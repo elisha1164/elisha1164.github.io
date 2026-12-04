@@ -1,19 +1,19 @@
 # **系統功能規格書 (FSD) \- 聖經經文選讀與語音朗讀系統**
 
-**版本：** v1.16
+**版本：** v1.17
 
-**修改主旨：** 整合 GitHub Pages 部署環境要求至系統架構與技術選型中，確保純靜態網頁的高效運作。
+**修改主旨：** 同步經文資料檔名由 rcuv.json 更新為 cuv2010.json。
 
 **文件日期：** 2026-04-24
 
-**專案目標：** 開發一個純前端的單頁應用程式 (SPA)，讀取 rcuv.json，允許使用者透過聯動的下拉式選單選擇起始與結束經文，即時顯示內容、同步網址參數，並提供高穩定性的語音朗讀功能。
+**專案目標：** 開發一個純前端的單頁應用程式 (SPA)，讀取 cuv2010.json，允許使用者透過聯動的下拉式選單選擇起始與結束經文，即時顯示內容、同步網址參數，並提供高穩定性的語音朗讀功能。
 
 ## **1\. 系統架構與技術選型**
 
 * **前端核心：** 原生 HTML5, CSS3, JavaScript (ES6+)。不依賴大型框架 (如 React/Vue) 以維持極致的輕量化與載入速度。  
 * **部署環境 (Deployment)：** 專為 **GitHub Pages** 靜態網頁託管環境設計。系統完全不依賴後端伺服器，利用純前端靜態資源與原生 API，確保資料拉取、PWA 離線快取與語音功能皆能在 GitHub Pages 上正常且高效地運作。  
 * **樣式框架：** Tailwind CSS (透過 CDN 引入，與舊專案一致)。  
-* **資料來源與本地儲存 (Cache)：** 非同步載入上層目錄的 ../rcuv.json。透過 CDN 引入 localforage 函式庫操作 IndexedDB 進行本地快取。首次下載後即存入瀏覽器，後續開啟直接從本地讀取，達成「秒開」並完全支援斷網下的離線操作。  
+* **資料來源與本地儲存 (Cache)：** 非同步載入上層目錄的 ../cuv2010.json。透過 CDN 引入 localforage 函式庫操作 IndexedDB 進行本地快取。首次下載後即存入瀏覽器，後續開啟直接從本地讀取，達成「秒開」並完全支援斷網下的離線操作。  
 * **圖示方案 (Icons)：** 全面採用內聯 SVG (Inline SVG)。不引入任何外部圖示字體庫（如 Lucide 或 FontAwesome），直接將所需圖示的 \<svg\> 程式碼寫入 HTML 中，以追求極致載入效能與完全的離線可用性。  
 * **狀態管理：** 以 URL Query Parameters 為單一真相來源 (Single Source of Truth, SSOT)。  
 * **語音引擎：** Web Speech API (speechSynthesis)，並沿用舊專案中已實作的長文分段 (Chunking) 與 Wake Lock API 防休眠機制。
@@ -30,11 +30,11 @@
 ### **2.2 資料初始化與預處理模組**
 
 * **首次載入與全域狀態 (Global Status)：** 系統頂部配置一個全域狀態提示列 (statusText)。在資料下載或處理時顯示「載入中...」。所有的 \<select\> 選單預設必須加上 disabled 屬性，待準備就緒後再解鎖並隱藏提示列。若發生 Fetch 失敗或語音引擎崩潰，此區域將轉換為顯眼的紅色警告框顯示具體錯誤代碼。  
-* **資料獲取與 IndexedDB 快取：** 系統啟動時，優先檢查 IndexedDB 是否已存在完整的 rcuv\_data。若存在，則直接讀取記憶體渲染；若不存在，再透過 fetch('../rcuv.json') 載入，解析成功後異步透過 localforage 寫入 IndexedDB，以節省未來高達 3MB\~5MB 的頻寬消耗。  
+* **資料獲取與 IndexedDB 快取：** 系統啟動時，優先檢查 IndexedDB 是否已存在完整的 rcuv\_data。若存在，則直接讀取記憶體渲染；若不存在，再透過 fetch('../cuv2010.json') 載入，解析成功後異步透過 localforage 寫入 IndexedDB，以節省未來高達 3MB\~5MB 的頻寬消耗。  
 * **書卷清單建構：** 遍歷 JSON 第一層 key，建立「書卷排序陣列 (Book Order Array)」。系統內建以下中英文縮寫對照表，供後續網址解析器轉換使用：  
   * **舊約：** Gen (創世記), Ex (出埃及記), Lev (利未記), Num (民數記), Deut (申命記), Josh (約書亞記), Judg (士師記), Ruth (路得記), 1Sam (撒母耳記上), 2Sam (撒母耳記下), 1Kings (列王紀上), 2Kings (列王紀下), 1Chron (歷代志上), 2Chron (歷代志下), Ezra (以斯拉記), Neh (尼希米記), Est (以斯帖記), Job (約伯記), Ps (詩篇), Prov (箴言), Eccles (傳道書), Song (雅歌), Isa (以賽亞書), Jer (耶利米書), Lam (耶利米哀歌), Ezek (以西結書), Dan (但以理書), Hos (何西阿書), Joel (約珥書), Amos (阿摩司書), Obad (俄巴底亞書), Jonah (約拿書), Mic (彌迦書), Nah (那鴻書), Hab (哈巴谷書), Zeph (西番雅書), Hag (哈該書), Zech (撒迦利亞書), Mal (瑪拉基書)。  
   * **新約：** Matt (馬太福音), Mark (馬可福音), Luke (路加福音), John (約翰福音), Acts (使徒行傳), Rom (羅馬書), 1Cor (哥林多前書), 2Cor (哥林多後書), Gal (加拉太書), Eph (以弗所書), Phil (腓立比書), Col (歌羅西書), 1Thess (帖撒羅尼迦前書), 2Thess (帖撒羅尼迦後書), 1Tim (提摩太前書), 2Tim (提摩太後書), Titus (提多書), Philem (腓利門書), Heb (希伯來書), James (雅各書), 1Pet (彼得前書), 2Pet (彼得後書), 1John (約翰一書), 2John (約翰二書), 3John (約翰三書), Jude (猶大書), Rev (啟示錄)。  
-* **註解處理 (Annotation Handling)：** 觀察到 rcuv.json 內容包含 ?註：...? 格式的字串。系統需具備正規表達式 (Regular Expression) 處理能力：  
+* **註解處理 (Annotation Handling)：** 觀察到 cuv2010.json 內容包含 ?註：...? 格式的字串。系統需具備正規表達式 (Regular Expression) 處理能力：  
   * **畫面渲染 (UI 顯示時)：** 使用正規表達式 /\\?註：(.\*?)\\?/g 進行匹配。為了防範 XSS 與引號破壞 HTML，需先將註解內容 ($1) 中的 \['"&\<\>\] 進行 HTML 跳脫處理 (Escape)。接著將其替換為可點擊的互動元素：\<span class="inline-flex items-center justify-center cursor-pointer text-xl ml-1 opacity-80 hover:opacity-100 hover:scale-110 transition-transform" onclick="showFootnoteModal('註：${safeFootnote}')" title="點擊查看註釋"\>📝\</span\>。  
   * **語音朗讀 (TTS 發音時)：** 為配合沉浸式追蹤 (Auto-scrolling) 的字元索引對齊，必須如同舊專案**從 DOM 擷取純文字**送入語音。針對已渲染的經文 (span.text-stone-800)，使用 innerText.replace(/📝/g, '') \+ ' ' 剔除表情符號並加上空格；針對書卷標題 (h5)，則加上句號與換行 。\\n。
 

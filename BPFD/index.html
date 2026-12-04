@@ -1,5 +1,5 @@
 <!-- 
-  版本號：v1.28
+  版本號：v1.29
   修改主旨：
   1. 將介面與語音朗讀中的兩處「本週問答」修改為「大故事金句」。(v1.20)
   2. 實作 Sequential Landing Orchestration：淨化網址並透過事件接力排程 PWA 推廣與設定精靈。
@@ -11,6 +11,7 @@
   8. 修復因 toISOString() 導致的時區偏移 Bug，統一使用本地時間進行字串轉換與解析。(v1.26)
   9. 廢除 toISOString 時區 Hack，全面改用手動組裝 YYYY-MM-DD 字串；修正閱讀日變更時的錨點演算法，改採系統客觀進度 (actualTodayIndex) 與前一閱讀日反推。
   10. 移除變更閱讀日後的 alert 提示，改為在 Modal 內動態顯示校準日期告知。
+  11. 更新經文資料讀取路徑由 ../rcuv.json 改為 ../cuv2010.json。(v1.29)
 -->
 <!DOCTYPE html>
 <html lang="zh-TW">
@@ -440,7 +441,7 @@
 
         <!-- Fixed Version Number -->
         <div class="fixed bottom-2 right-2 text-[10px] text-stone-300 font-mono select-none pointer-events-none z-0">
-            v1.28
+            v1.29
         </div>
     </div>
 
@@ -448,7 +449,7 @@
         // ==========================================
         // 1. Constants & State Variables
         // ==========================================
-        const APP_VERSION = '1.28';
+        const APP_VERSION = '1.29';
         const APP_LOAD_TIME = Date.now();
         const TOTAL_DAYS = 150;
         
@@ -555,7 +556,7 @@
         async function fetchDatabases() {
             const [devoRes, rcuvRes] = await Promise.all([
                 fetch(`devotional.json?v=${APP_VERSION}`),
-                fetch(`../rcuv.json?v=${APP_VERSION}`)
+                fetch(`../cuv2010.json?v=${APP_VERSION}`)
             ]);
 
             if (!devoRes.ok || !rcuvRes.ok) throw new Error("JSON Fetch Failed");
