@@ -24,30 +24,6 @@
     "buttonText": "點此展開今日讀經，看見大故事"
   },
   {
-    "id": "app3",
-    "tags": ["背經", "語音"],
-    "icon": "layers",
-    "title": "主題背經系統",
-    "subtitle": "TMS 經典閃卡",
-    "tagline": "「把神的話藏在心裡，成為隨身的兵器」",
-    "description": "想要背誦神的話，卻總是背了又忘？我們將導航會最經典的 60 句核心金句，化為數位「翻轉閃卡」。正面提示、背面解答，並貼心支援語音朗讀功能。只要滑開手機，隨時隨地都能複習，將真理深深印刻在心板上。",
-    "link": "TMS.html",
-    "buttonIcon": "repeat",
-    "buttonText": "點此翻開閃卡，將真理刻在心裡"
-  },
-  {
-    "id": "app4",
-    "tags": ["背經", "神學", "語音"],
-    "icon": "message-circle-question",
-    "title": "聖經大故事問答",
-    "subtitle": "主線故事一把抓",
-    "tagline": "「透過 45 個關鍵問答，建構宏大故事線」",
-    "description": "萃取自 David Helm 的《The Big Picture Bible Verses》，並轉化為簡單明瞭的數位問答閃卡。正面顯示引導式的核心提問，翻到背面就是精準解答的經文。總共 45 個精心設計的問答，搭配朗讀功能，幫助你在反覆翻卡操練中，清楚追溯並建構出整本聖經「指向耶穌」的宏大故事線。",
-    "link": "BPFD/BPBV.html",
-    "buttonIcon": "book-key",
-    "buttonText": "點此翻開問答卡，建立真理根基"
-  },
-  {
     "id": "app5",
     "tags": ["靈修", "家庭", "語音"],
     "icon": "users",
@@ -106,5 +82,29 @@
     "link": "LogosAi/",
     "buttonIcon": "sparkles",
     "buttonText": "點此開啟 LogosAI，研討真理"
+  },
+  {
+    "id": "app10",
+    "tags": ["背經", "工具"],
+    "icon": "book-marked",
+    "title": "KeepVerse",
+    "subtitle": "聖經金句背誦",
+    "tagline": "「四階段記憶操練，把神的話牢記在心」",
+    "description": "極簡的手機聖經金句背誦工具，可安裝到主畫面離線使用。內建基督徒必背 20 句、聖經大故事 45 句、導航會經典 60 句與個人佈道 40 句等卡組，支援和合本修訂版、中文標準譯本與 ESV 三種譯本，提供全顯示、隨機挖空、注音聲母／英文首字母提示、全空白四階段測驗，並具備打字即時批改與自建、匯入匯出卡組功能。",
+    "link": "KeepVerse/",
+    "buttonIcon": "repeat",
+    "buttonText": "點此開啟 KeepVerse，開始背經"
+  },
+  {
+    "id": "app11",
+    "tags": ["工具", "語音"],
+    "icon": "volume-2",
+    "title": "紙上聽聲",
+    "subtitle": "Minimal TTS Reader",
+    "tagline": "「溫暖紙質風格，純粹聆聽每一段文字」",
+    "description": "極簡、溫暖紙質風格的 PWA 語音朗讀工具，支援安裝離線使用。貼上或輸入文字即可朗讀，並自動過濾 Markdown 語法標記與跨平台智慧挑選自然語音。內建 0.5x–2.0x 語速調節、逐行分段朗讀、暫停／繼續、循環播放與螢幕防休眠功能，讓長篇文章也能輕鬆用聽的吸收。",
+    "link": "TTS/",
+    "buttonIcon": "play",
+    "buttonText": "點此開啟紙上聽聲，開始朗讀"
   }
 ]
