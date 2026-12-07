@@ -1,6 +1,7 @@
-/* v1.5.7 - KeepVerse 離線 PWA Service Worker（因應譯本檔名改為 cuv2010.json／esv2025.json，升版快取 keepverse-v32 與 keepverse-bibles-v3 以清除舊譯本快取） */
+/* v1.5.8 - KeepVerse 離線 PWA Service Worker（activate 清理快取加上 keepverse- 前綴過濾防誤刪同網域他專案快取，升版主快取至 keepverse-v33） */
 
-const CACHE_NAME = 'keepverse-v32';
+const CACHE_PREFIX = 'keepverse-';
+const CACHE_NAME = 'keepverse-v33';
 const BIBLE_CACHE_NAME = 'keepverse-bibles-v3';
 const NETWORK_FIRST_TIMEOUT_MS = 1200;
 const CORE_ASSETS = [
@@ -68,7 +69,9 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((k) => k !== CACHE_NAME && k !== BIBLE_CACHE_NAME).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME && k !== BIBLE_CACHE_NAME)
+          .map((k) => caches.delete(k))
       );
       await self.clients.claim();
     })()
