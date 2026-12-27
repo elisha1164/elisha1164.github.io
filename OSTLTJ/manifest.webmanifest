@@ -1,0 +1,32 @@
+{
+  "id": "OSTLTJ",
+  "name": "指向耶穌的大故事：358 天讀完整本聖經",
+  "short_name": "耶穌大故事",
+  "description": "358 天讀完整本聖經的讀經計畫，每日提供引導短文、輔助影片、中英經文對照、反思問題、默想筆記與語音朗讀，可安裝至主畫面離線使用。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "zh-Hant",
+  "background_color": "#f5f5f4",
+  "theme_color": "#1c1917",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
