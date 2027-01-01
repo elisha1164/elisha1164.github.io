@@ -1,6 +1,6 @@
 <!-- 
-  Version: v5.0.1
-  - 升級: 全面改採 Gemini streamGenerateContent + SSE 即時串流架構，搭配 requestAnimationFrame 平滑渲染、防重入鎖、跨會話切換即時續傳、IndexedDB 同步快照與 Marked CDN 斷網安全降級。
+  Version: v5.0.4
+  - 修復: 修正切換會話讀取期間送出之競態、重試按鈕非同步重入／雙擊競態、刪除唯一會話重用 UUID 問題，並統一空回應佔位文字呈現「再試一次」按鈕。
 -->
 <!DOCTYPE html>
 <html lang="zh-TW" class="light">
@@ -1150,7 +1150,7 @@
   </div>
 
   <!-- App Version Badge -->
-  <div class="app-version-badge">v5.0.1</div>
+  <div class="app-version-badge">v5.0.4</div>
 
   <!-- Toast Notification -->
   <div id="toast"></div>
@@ -1184,6 +1184,9 @@
     let currentSessionId = null;
     let currentMessages = []; // [{ id, sessionId, role, content }]
     let isSending = false;
+    let isRetrying = false;
+    let sessionLoadSeq = 0; // 遞增序號：防止舊會話非同步 IndexedDB 讀取晚到覆寫新會話 currentMessages
+    let pendingSessionLoadPromise = null; // 追蹤進行中的會話讀取，避免送出或重試與讀取交錯
 
     function renderMarkdownSafe(mdText) {
       const raw = String(mdText || '');
@@ -1195,6 +1198,47 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/\n/g, '<br>');
+    }
+
+    function isFailedAssistantContent(content) {
+      if (typeof content !== 'string') return true;
+      const trimmed = content.trim();
+      if (!trimmed) return true;
+      return (
+        trimmed.includes('⚠️ **請求發生錯誤') ||
+        trimmed.includes('⚠️ 請求發生錯誤') ||
+        trimmed === '（系統無法生成回應，請再試一次。）'
+      );
+    }
+
+    function sanitizeMessagesForContext(rawMessages) {
+      const valid = (Array.isArray(rawMessages) ? rawMessages : []).filter(
+        m => m && typeof m.content === 'string' && m.content.trim().length > 0
+      );
+      const cleaned = [];
+      for (const msg of valid) {
+        if (msg.role === 'assistant') {
+          if (isFailedAssistantContent(msg.content)) {
+            // 捨棄失敗回覆，並移除緊鄰其前未獲成功回應之 user 提問
+            if (cleaned.length > 0 && cleaned[cleaned.length - 1].role === 'user') {
+              cleaned.pop();
+            }
+            continue;
+          }
+          // 僅保留緊跟在有效 user 之後的正常 assistant 回覆
+          if (cleaned.length > 0 && cleaned[cleaned.length - 1].role === 'user') {
+            cleaned.push({ role: 'assistant', content: msg.content });
+          }
+        } else {
+          // 視為 user：因 isSending 鎖定輸入，正常對話必嚴格交替；連續 user 代表前一則中斷未獲回覆，直接取代以免混併
+          if (cleaned.length > 0 && cleaned[cleaned.length - 1].role === 'user') {
+            cleaned[cleaned.length - 1] = { role: 'user', content: msg.content };
+          } else {
+            cleaned.push({ role: 'user', content: msg.content });
+          }
+        }
+      }
+      return cleaned;
     }
     
     let db = null;
@@ -1268,65 +1312,113 @@
 
     async function loadSessionsFromDB() {
       if (db) {
+        let dbReadOk = false;
         try {
-          const tx = db.transaction(STORE_SESSIONS, 'readonly');
-          const store = tx.objectStore(STORE_SESSIONS);
-          const request = store.getAll();
-          request.onsuccess = async () => {
-            sessions = request.result || [];
-            
-            // 全域深度掃描：尋找 LocalStorage 中成為孤兒的對話紀錄 (Orphaned Messages)
-            let recoveredCount = 0;
-            try {
-              for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (key && key.startsWith('logos_msg_')) {
-                  const orphanedSessionId = key.replace('logos_msg_', '');
-                  if (!sessions.some(s => s.id === orphanedSessionId)) {
-                    const msgsRaw = localStorage.getItem(key);
-                    if (msgsRaw) {
-                      const msgs = JSON.parse(msgsRaw) || [];
-                      if (msgs.length > 0) {
-                        const firstUserMsg = msgs.find(m => m.role === 'user');
-                        const titleText = firstUserMsg ? firstUserMsg.content.substring(0, 15) + '...' : '還原的歷史對話';
-                        const recoveredSession = {
-                          id: orphanedSessionId,
-                          title: titleText,
-                          createdAt: msgs[0].timestamp || Date.now(),
-                          updatedAt: msgs[msgs.length - 1].timestamp || Date.now()
+          sessions = await new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_SESSIONS, 'readonly');
+            const store = tx.objectStore(STORE_SESSIONS);
+            const request = store.getAll();
+            let settled = false;
+            request.onsuccess = () => {
+              if (!settled) {
+                settled = true;
+                resolve(request.result || []);
+              }
+            };
+            request.onerror = () => {
+              if (!settled) {
+                settled = true;
+                reject(request.error || new Error('IndexedDB getAll sessions failed'));
+              }
+            };
+            tx.onabort = () => {
+              if (!settled) {
+                settled = true;
+                reject(tx.error || new Error('IndexedDB sessions transaction aborted'));
+              }
+            };
+          });
+          dbReadOk = true;
+        } catch(e) {
+          console.warn('IndexedDB loadSessions failed, falling back to LocalStorage:', e);
+        }
+
+        if (dbReadOk) {
+          // 全域深度掃描：尋找 LocalStorage 中成為孤兒的對話紀錄 (Orphaned Messages)
+          let recoveredCount = 0;
+          try {
+            for (let i = 0; i < localStorage.length; i++) {
+              const key = localStorage.key(i);
+              if (key && key.startsWith('logos_msg_')) {
+                const orphanedSessionId = key.replace('logos_msg_', '');
+                if (!sessions.some(s => s.id === orphanedSessionId)) {
+                  const msgsRaw = localStorage.getItem(key);
+                  if (msgsRaw) {
+                    const msgs = JSON.parse(msgsRaw) || [];
+                    if (msgs.length > 0) {
+                      const firstUserMsg = msgs.find(m => m.role === 'user');
+                      const titleText = firstUserMsg ? firstUserMsg.content.substring(0, 15) + '...' : '還原的歷史對話';
+                      const recoveredSession = {
+                        id: orphanedSessionId,
+                        title: titleText,
+                        createdAt: msgs[0].timestamp || Date.now(),
+                        updatedAt: msgs[msgs.length - 1].timestamp || Date.now()
+                      };
+                      sessions.push(recoveredSession);
+
+                      await new Promise((resolve) => {
+                        let settled = false;
+                        const finish = () => {
+                          if (!settled) {
+                            settled = true;
+                            resolve();
+                          }
                         };
-                        sessions.push(recoveredSession);
-                        
-                        const writeTx = db.transaction([STORE_SESSIONS, STORE_MESSAGES], 'readwrite');
-                        writeTx.objectStore(STORE_SESSIONS).put(recoveredSession);
-                        msgs.forEach(msg => writeTx.objectStore(STORE_MESSAGES).add({ sessionId: orphanedSessionId, role: msg.role, content: msg.content, timestamp: msg.timestamp || Date.now() }));
-                        recoveredCount++;
-                      }
+                        try {
+                          const writeTx = db.transaction([STORE_SESSIONS, STORE_MESSAGES], 'readwrite');
+                          writeTx.oncomplete = finish;
+                          writeTx.onerror = finish;
+                          writeTx.onabort = finish;
+                          writeTx.objectStore(STORE_SESSIONS).put(recoveredSession);
+                          msgs.forEach(msg => {
+                            writeTx.objectStore(STORE_MESSAGES).add({
+                              sessionId: orphanedSessionId,
+                              role: msg.role,
+                              content: msg.content,
+                              timestamp: msg.timestamp || Date.now()
+                            });
+                          });
+                        } catch(txErr) {
+                          console.warn('Recover orphan session write failed:', txErr);
+                          finish();
+                        }
+                      });
+                      recoveredCount++;
                     }
                   }
                 }
               }
-            } catch(e) { console.warn("Deep scan failed", e); }
-
-            if (recoveredCount > 0) {
-              saveLocalStorageBackup(); // 更新 index
             }
+          } catch(e) { console.warn("Deep scan failed", e); }
 
-            sessions.sort((a, b) => b.updatedAt - a.updatedAt);
-            if (sessions.length === 0) {
-              await createNewSession('新神學對話');
-            } else {
-              renderSessionListUI();
-              await switchSession(sessions[0].id);
-            }
-          };
+          if (recoveredCount > 0) {
+            saveLocalStorageBackup(); // 更新 index
+          }
+
+          sessions.sort((a, b) => b.updatedAt - a.updatedAt);
+          if (sessions.length === 0) {
+            await createNewSession('新神學對話');
+          } else {
+            renderSessionListUI();
+            await switchSession(sessions[0].id);
+          }
           return;
-        } catch(e) {}
+        }
       }
-      loadLocalStorageSessions();
+      await loadLocalStorageSessions();
     }
 
-    function loadLocalStorageSessions() {
+    async function loadLocalStorageSessions() {
       try {
         const raw = localStorage.getItem('logos_sessions_backup');
         if (raw) {
@@ -1335,10 +1427,10 @@
       } catch(e) {}
 
       if (sessions.length === 0) {
-        createNewSession('新神學對話');
+        await createNewSession('新神學對話');
       } else {
         renderSessionListUI();
-        switchSession(sessions[0].id);
+        await switchSession(sessions[0].id);
       }
     }
 
@@ -1370,30 +1462,82 @@
     }
 
     async function loadMessagesForSession(sessionId) {
+      const loadSeq = ++sessionLoadSeq;
       currentMessages = [];
       chatContainer.innerHTML = '';
 
-      if (db) {
-        try {
-          const tx = db.transaction(STORE_MESSAGES, 'readonly');
-          const store = tx.objectStore(STORE_MESSAGES);
-          const index = store.index('sessionId');
-          const request = index.getAll(sessionId);
+      const loadTask = (async () => {
+        if (db) {
+          try {
+            const loadedMessages = await new Promise((resolve, reject) => {
+              const tx = db.transaction(STORE_MESSAGES, 'readonly');
+              const store = tx.objectStore(STORE_MESSAGES);
+              const index = store.index('sessionId');
+              const request = index.getAll(sessionId);
+              let settled = false;
+              request.onsuccess = () => {
+                if (!settled) {
+                  settled = true;
+                  resolve(request.result || []);
+                }
+              };
+              request.onerror = () => {
+                if (!settled) {
+                  settled = true;
+                  reject(request.error || new Error('IndexedDB getAll messages failed'));
+                }
+              };
+              tx.onabort = () => {
+                if (!settled) {
+                  settled = true;
+                  reject(tx.error || new Error('IndexedDB messages transaction aborted'));
+                }
+              };
+            });
 
-          request.onsuccess = () => {
-            currentMessages = request.result || [];
+            if (loadSeq !== sessionLoadSeq || currentSessionId !== sessionId) {
+              return;
+            }
+            currentMessages = loadedMessages
+              .filter(m => m && (!m.sessionId || m.sessionId === sessionId))
+              .map(m => ({ sessionId: sessionId, role: m.role, content: m.content }));
             renderCurrentChatUI();
-          };
-          return;
-        } catch(e) {}
-      }
+            return;
+          } catch(e) {
+            console.warn('IndexedDB loadMessages failed, falling back to LocalStorage:', e);
+          }
+        }
 
-      // LocalStorage Fallback
+        if (loadSeq !== sessionLoadSeq || currentSessionId !== sessionId) {
+          return;
+        }
+
+        // LocalStorage Fallback
+        let fallbackMessages = [];
+        try {
+          const raw = localStorage.getItem(`logos_msg_${sessionId}`);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) fallbackMessages = parsed;
+          }
+        } catch(e) {}
+        if (loadSeq !== sessionLoadSeq || currentSessionId !== sessionId) {
+          return;
+        }
+        currentMessages = fallbackMessages
+          .filter(m => m && (!m.sessionId || m.sessionId === sessionId))
+          .map(m => ({ sessionId: sessionId, role: m.role, content: m.content }));
+        renderCurrentChatUI();
+      })();
+
+      pendingSessionLoadPromise = loadTask;
       try {
-        const raw = localStorage.getItem(`logos_msg_${sessionId}`);
-        if (raw) currentMessages = JSON.parse(raw) || [];
-      } catch(e) {}
-      renderCurrentChatUI();
+        await loadTask;
+      } finally {
+        if (pendingSessionLoadPromise === loadTask) {
+          pendingSessionLoadPromise = null;
+        }
+      }
     }
 
     /* 50 題大眾最常面臨的基督教核心信仰困惑與神學難題庫 */
@@ -1514,33 +1658,49 @@
 
     async function saveCurrentMessagesToDB() {
       const snapshotSessionId = currentSessionId;
-      const snapshotMessages = currentMessages.map(m => ({ role: m.role, content: m.content }));
       if (!snapshotSessionId) return;
+      const snapshotMessages = currentMessages
+        .filter(m => m && (!m.sessionId || m.sessionId === snapshotSessionId))
+        .map(m => ({ role: m.role, content: m.content }));
 
       if (db) {
-        try {
-          const tx = db.transaction([STORE_MESSAGES, STORE_SESSIONS], 'readwrite');
-          const msgStore = tx.objectStore(STORE_MESSAGES);
-          const sessionStore = tx.objectStore(STORE_SESSIONS);
-
-          // Clear old messages for this session using synchronous snapshot
-          const index = msgStore.index('sessionId');
-          const request = index.getAllKeys(snapshotSessionId);
-          request.onsuccess = () => {
-            const keys = request.result || [];
-            keys.forEach(k => msgStore.delete(k));
-            snapshotMessages.forEach(msg => {
-              msgStore.add({ sessionId: snapshotSessionId, role: msg.role, content: msg.content, timestamp: Date.now() });
-            });
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
           };
+          try {
+            const tx = db.transaction([STORE_MESSAGES, STORE_SESSIONS], 'readwrite');
+            tx.oncomplete = finish;
+            tx.onerror = finish;
+            tx.onabort = finish;
+            const msgStore = tx.objectStore(STORE_MESSAGES);
+            const sessionStore = tx.objectStore(STORE_SESSIONS);
 
-          // Update session updatedAt timestamp
-          const targetSession = sessions.find(s => s.id === snapshotSessionId);
-          if (targetSession) {
-            targetSession.updatedAt = Date.now();
-            sessionStore.put(targetSession);
+            // Clear old messages for this session using synchronous snapshot
+            const index = msgStore.index('sessionId');
+            const request = index.getAllKeys(snapshotSessionId);
+            request.onsuccess = () => {
+              const keys = request.result || [];
+              keys.forEach(k => msgStore.delete(k));
+              snapshotMessages.forEach(msg => {
+                msgStore.add({ sessionId: snapshotSessionId, role: msg.role, content: msg.content, timestamp: Date.now() });
+              });
+            };
+
+            // Update session updatedAt timestamp
+            const targetSession = sessions.find(s => s.id === snapshotSessionId);
+            if (targetSession) {
+              targetSession.updatedAt = Date.now();
+              sessionStore.put(targetSession);
+            }
+          } catch(e) {
+            finish();
           }
-        } catch(e) {}
+        });
       }
 
       // LocalStorage Backup
@@ -1558,7 +1718,7 @@
 
     async function saveAssistantMessageForSession(targetSessionId, replyContent) {
       if (currentSessionId === targetSessionId && currentMessages.length > 0) {
-        currentMessages.push({ role: 'assistant', content: replyContent });
+        currentMessages.push({ sessionId: targetSessionId, role: 'assistant', content: replyContent });
         await saveCurrentMessagesToDB();
         return;
       }
@@ -1616,27 +1776,37 @@
       if (!confirm('確定要刪除此會話嗎？')) return;
 
       if (sessions.length <= 1) {
-        // Reset the sole remaining session title and clear its messages
-        const single = sessions[0];
-        single.title = '新神學對話';
-        single.updatedAt = Date.now();
+        // Reset the sole remaining session with a brand-new UUID to prevent in-flight writes or stale D1 cache bleed
+        const oldSessionId = sessions[0] ? sessions[0].id : sessionId;
+        const freshSession = {
+          id: generateUUID(),
+          title: '新神學對話',
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        sessions = [freshSession];
+        currentSessionId = freshSession.id;
+        sessionLoadSeq++;
         currentMessages = [];
 
         if (db) {
           try {
             const tx = db.transaction([STORE_SESSIONS, STORE_MESSAGES], 'readwrite');
-            tx.objectStore(STORE_SESSIONS).put(single);
-            const msgIndex = tx.objectStore(STORE_MESSAGES).index('sessionId');
-            const req = msgIndex.getAllKeys(single.id);
-            req.onsuccess = () => {
-              const keys = req.result || [];
-              keys.forEach(k => tx.objectStore(STORE_MESSAGES).delete(k));
-            };
+            if (oldSessionId) {
+              tx.objectStore(STORE_SESSIONS).delete(oldSessionId);
+              const msgIndex = tx.objectStore(STORE_MESSAGES).index('sessionId');
+              const req = msgIndex.getAllKeys(oldSessionId);
+              req.onsuccess = () => {
+                const keys = req.result || [];
+                keys.forEach(k => tx.objectStore(STORE_MESSAGES).delete(k));
+              };
+            }
+            tx.objectStore(STORE_SESSIONS).put(freshSession);
           } catch(err) {}
         }
 
         try {
-          localStorage.removeItem(`logos_msg_${single.id}`);
+          if (oldSessionId) localStorage.removeItem(`logos_msg_${oldSessionId}`);
         } catch(err) {}
         saveLocalStorageBackup();
 
@@ -1946,7 +2116,7 @@
           const actions = document.createElement('div');
           actions.className = 'bubble-actions';
 
-          if (content.includes('請求發生錯誤')) {
+          if (isFailedAssistantContent(content)) {
             if (isLastMessage) {
               // Ensure only the very latest error bubble has an active retry button
               document.querySelectorAll('.btn-retry-msg').forEach(btn => btn.remove());
@@ -2057,28 +2227,49 @@
       // Clear any prior retry buttons on screen upon sending a new message
       document.querySelectorAll('.btn-retry-msg').forEach(btn => btn.remove());
 
+      // 若目前會話仍在非同步讀取歷史紀錄，先等待讀取完成，避免空陣列覆寫舊紀錄或晚到讀取洗掉剛送出的訊息
+      while (pendingSessionLoadPromise) {
+        const waitTask = pendingSessionLoadPromise;
+        try {
+          await waitTask;
+        } catch (_) {}
+        if (pendingSessionLoadPromise === waitTask) break;
+      }
+
       const proxyUrl = DEFAULT_PROXY_URL;
 
+      // 確保有效會話 ID，並過濾非屬本會話之殘留訊息（縱深防禦）
+      if (!currentSessionId) {
+        await createNewSession('新神學對話');
+      }
+      const expectedSessionId = currentSessionId;
+      sessionLoadSeq++;
+      currentMessages = currentMessages.filter(m => m && (!m.sessionId || m.sessionId === expectedSessionId));
+
       // Auto Title generation for first message
-      const currentSession = sessions.find(s => s.id === currentSessionId);
+      const currentSession = sessions.find(s => s.id === expectedSessionId);
       if (currentSession && (currentSession.title === '新神學對話' || currentSession.title === '無標題對話') && currentMessages.length === 0) {
         currentSession.title = text.length > 18 ? text.substring(0, 18) + '...' : text;
         renderSessionListUI();
       }
 
-      // Add user message to history & UI
-      currentMessages.push({ role: 'user', content: text });
+      // Add user message to history & UI, and synchronously snapshot sanitized outbound payload before any await
+      currentMessages.push({ sessionId: expectedSessionId, role: 'user', content: text });
+      const sessionScopedMessages = currentMessages
+        .filter(m => m && (!m.sessionId || m.sessionId === expectedSessionId))
+        .map(m => ({ role: m.role, content: m.content }));
+      const outboundMessages = sanitizeMessagesForContext(sessionScopedMessages);
       appendMessageUI('user', text);
       scrollToBottomSmooth();
       await saveCurrentMessagesToDB();
 
-      appendTypingIndicator();
-      scrollToBottomSmooth();
+      if (currentSessionId === expectedSessionId) {
+        appendTypingIndicator();
+        scrollToBottomSmooth();
+      }
 
       const targetAudience = getCurrentTargetAudience();
       const sendStartTime = Date.now();
-      const expectedSessionId = currentSessionId;
-      const outboundMessages = currentMessages.map(m => ({ role: m.role, content: m.content }));
 
       let receivedText = '';
       let displayedLen = 0;
@@ -2354,14 +2545,25 @@
           if (bubble && !bubble.querySelector('.bubble-actions')) {
             const actions = document.createElement('div');
             actions.className = 'bubble-actions';
-            const copyBtn = document.createElement('button');
-            copyBtn.className = 'btn-copy-msg';
-            copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> 複製';
-            const finalCopyText = receivedText;
-            copyBtn.addEventListener('click', () => {
-              copySingleAnswer(finalCopyText);
-            });
-            actions.appendChild(copyBtn);
+            if (isFailedAssistantContent(receivedText)) {
+              document.querySelectorAll('.btn-retry-msg').forEach(btn => btn.remove());
+              const retryBtn = document.createElement('button');
+              retryBtn.className = 'btn-retry-msg';
+              retryBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i> 再試一次';
+              retryBtn.addEventListener('click', () => {
+                retryLastUserMessage();
+              });
+              actions.appendChild(retryBtn);
+            } else {
+              const copyBtn = document.createElement('button');
+              copyBtn.className = 'btn-copy-msg';
+              copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> 複製';
+              const finalCopyText = receivedText;
+              copyBtn.addEventListener('click', () => {
+                copySingleAnswer(finalCopyText);
+              });
+              actions.appendChild(copyBtn);
+            }
             bubble.appendChild(actions);
           }
           if (!isUserScrollingUp) {
@@ -2401,7 +2603,7 @@
           bubble.parentElement.remove();
         }
 
-        currentMessages.push({ role: 'assistant', content: errorContent });
+        currentMessages.push({ sessionId: expectedSessionId, role: 'assistant', content: errorContent });
         appendMessageUI('assistant', errorContent, true);
         await saveCurrentMessagesToDB();
         console.error('sendMessage error:', err);
@@ -2411,27 +2613,48 @@
 
     /* Retry Last Failed User Message */
     async function retryLastUserMessage() {
+      if (isSending || isRetrying) return;
+      while (pendingSessionLoadPromise) {
+        const waitTask = pendingSessionLoadPromise;
+        try {
+          await waitTask;
+        } catch (_) {}
+        if (pendingSessionLoadPromise === waitTask) break;
+      }
+      if (isSending || isRetrying) return;
+
+      const targetSessionId = currentSessionId;
+      if (!targetSessionId) return;
+
       let lastUserIdx = -1;
       for (let i = currentMessages.length - 1; i >= 0; i--) {
-        if (currentMessages[i].role === 'user') {
+        if (currentMessages[i] && currentMessages[i].role === 'user') {
           lastUserIdx = i;
           break;
         }
       }
       if (lastUserIdx === -1) return;
 
-      const lastPrompt = currentMessages[lastUserIdx].content;
+      isRetrying = true;
+      try {
+        document.querySelectorAll('.btn-retry-msg').forEach(btn => btn.remove());
+        const lastPrompt = currentMessages[lastUserIdx].content;
 
-      // Slice currentMessages to remove failed turn
-      currentMessages = currentMessages.slice(0, lastUserIdx);
-      await saveCurrentMessagesToDB();
-      renderCurrentChatUI();
+        // Slice currentMessages to remove failed turn and re-render immediately before awaiting DB write
+        currentMessages = currentMessages.slice(0, lastUserIdx);
+        renderCurrentChatUI();
+        await saveCurrentMessagesToDB();
 
-      // Put prompt back to input and auto send
-      userInput.value = lastPrompt;
-      userInput.style.height = 'auto';
-      userInput.style.height = Math.min(userInput.scrollHeight, 160) + 'px';
-      sendMessage();
+        if (currentSessionId !== targetSessionId || isSending) return;
+
+        // Put prompt back to input and auto send
+        userInput.value = lastPrompt;
+        userInput.style.height = 'auto';
+        userInput.style.height = Math.min(userInput.scrollHeight, 160) + 'px';
+        sendMessage();
+      } finally {
+        isRetrying = false;
+      }
     }
 
     /* Share & Copy Helpers */

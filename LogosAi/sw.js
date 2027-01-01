@@ -1,9 +1,9 @@
 /* 
- * Version: v5.1.1
- * Summary: 更新 PWA 快取版本並為 HTML 導覽請求改採 Network-First（離線退回快取）且預快取時繞過瀏覽器 HTTP 磁碟快取，確保新版部署立即生效。
+ * Version: v5.1.4
+ * Summary: 配合 index.html v5.0.4 修復會話讀取送出競態、重試重入、唯一會話重置 UUID 與空回應重試按鈕，升級 PWA 快取版本以強制刷新客戶端快取。
  */
 
-const CACHE_NAME = 'logosai-v5.1.1';
+const CACHE_NAME = 'logosai-v5.1.4';
 const LOCAL_SHELL_ASSETS = [
   './',
   './index.html',
